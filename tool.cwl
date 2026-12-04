@@ -31,7 +31,7 @@ $graph:
     requirements:
       InlineJavascriptRequirement: {}
       DockerRequirement:
-        dockerPull: ghcr.io/geolabs/example-workflow:0.1.0
+        dockerPull: ghcr.io/<owner>/example-workflow:0.1.0
     s:name: word_sorter
     s:description: Sorts the words in a string without regard to case and writes them to a text file.
     s:keywords:
@@ -58,5 +58,5 @@ $graph:
       - class: s:Person
         s:name: João Campos
         s:email: joao.campos@inesctec.pt
-    s:codeRepository: https://github.com/GeoLabs/example-workflow
+    s:codeRepository: https://github.com/<owner>/example-workflow
     s:dateCreated: "2026-10-30T18:00:00Z"

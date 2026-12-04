@@ -182,7 +182,10 @@ jobs:
               echo "::error file=$f::s:softwareVersion must be ${version} (tag ${GITHUB_REF_NAME})"
               exit 1
             fi
-            sed -E "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" "$f" > "dist/${f%.cwl}.${version}.cwl"
+            sed -E \
+              -e "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" \
+              -e "s#^([[:space:]]*s:codeRepository:).*#\1 https://github.com/${GITHUB_REPOSITORY}#" \
+              "$f" > "dist/${f%.cwl}.${version}.cwl"
           done
           echo "$ref" > dist/image.txt
           (cd dist && sha256sum -- * > SHA256SUMS)
