@@ -25,16 +25,20 @@ The sorted result is written to `sorted.txt` in the current directory. The
 image has no entry point: the command `word-sorter` is given explicitly, as
 the CWL `baseCommand` does.
 
-The checked-in CWL files use `<owner>` as a placeholder for the GitHub
-repository owner. Replace it with the owner from your repository before running
-them directly. Tagged releases substitute the owner automatically.
+The checked-in CWL files use `<owner>` and `<repo>` as placeholders for the
+GitHub repository owner and name. Replace them with your repository's values
+before running the files directly. Tagged releases substitute both
+automatically.
 
-Published images: `ghcr.io/<owner>/example-workflow` (tags `X.Y.Z`, `edge`
+Published images: `ghcr.io/<owner>/<repo>` (tags `X.Y.Z`, `edge`
 for `main`, `sha-<commit>`), with SBOM, SLSA provenance and a cosign
 signature. Verify an image with:
 
 ```sh
-OWNER=your-github-owner TAG=0.1.0 gh attestation verify "oci://ghcr.io/${OWNER}/example-workflow:${TAG}" --owner "$OWNER"
+OWNER=your-github-owner
+REPO=your-repository-name
+TAG=0.1.0
+gh attestation verify "oci://ghcr.io/${OWNER}/${REPO}:${TAG}" --owner "$OWNER"
 ```
 
 ## Run with CWL
