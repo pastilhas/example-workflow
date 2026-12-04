@@ -18,7 +18,28 @@ of each word is kept.
 ```sh
 docker build -t word-sorter .
 
-docker run --rm -v "$PWD:/output" word-sorter "pear apple Banana" /output/sorted.txt
+docker run --rm -v "$PWD:/output" word-sorter word-sorter "pear apple Banana" /output/sorted.txt
 ```
 
-The sorted result is written to `sorted.txt` in the current directory.
+The sorted result is written to `sorted.txt` in the current directory. The
+image has no entry point: the command `word-sorter` is given explicitly, as
+the CWL `baseCommand` does.
+
+Published images: `ghcr.io/geolabs/example-workflow` (tags `X.Y.Z`, `edge`
+for `main`, `sha-<commit>`), with SBOM, SLSA provenance and a cosign
+signature. Verify an image with:
+
+```sh
+gh attestation verify oci://ghcr.io/geolabs/example-workflow:<tag> --owner GeoLabs
+```
+
+## Run with CWL
+
+```sh
+cwltool tool.cwl#word_sorter --text "pear apple Banana"
+cwltool workflow.cwl#word_sorter_pipeline --text "pear apple Banana"
+```
+
+Releases (tags `vX.Y.Z`) attach `tool.X.Y.Z.cwl` and `workflow.X.Y.Z.cwl`
+with the image pinned by digest: deploy those on an OGC API - Processes
+server.

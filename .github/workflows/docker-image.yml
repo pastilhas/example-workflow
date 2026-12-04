@@ -1,0 +1,190 @@
+# Builds the container image of the word_sorter tool and publishes it to
+# ghcr.io/<owner>/<repo> with supply-chain guarantees:
+#   * SBOM (SPDX) and SLSA provenance attestations attached to the image (BuildKit);
+#   * GitHub artifact attestation (Sigstore, verifiable with `gh attestation verify`);
+#   * keyless cosign signature;
+#   * build timestamps derived from the commit (SOURCE_DATE_EPOCH) for reproducibility.
+# On a tag vX.Y.Z, the CWL files are released with the image pinned by digest.
+#
+# Pull requests: build only (no push, no attestation).
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  # Runs the CWL with cwltool on an image built from this commit:
+  # nothing is published unless the Application Package actually works.
+  cwl:
+    name: CWL (cwltool)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install cwltool
+
+      - name: Validate
+        run: |
+          cwltool --validate "tool.cwl#word_sorter"
+          cwltool --validate "workflow.cwl#word_sorter_pipeline"
+
+      - name: Build the image locally
+        run: docker build -t localhost/word-sorter:ci .
+
+      - name: Run tool.cwl and workflow.cwl with the local image
+        run: |
+          mkdir -p build
+          for f in tool.cwl workflow.cwl; do
+            sed -E "s#^([[:space:]]*dockerPull:).*#\1 localhost/word-sorter:ci#" "$f" > "build/$f"
+          done
+          cwltool --outdir build/out-tool "build/tool.cwl#word_sorter" --text "pear apple Banana"
+          cwltool --outdir build/out-workflow "build/workflow.cwl#word_sorter_pipeline" --text "pear apple Banana"
+          test "$(cat build/out-tool/sorted_words.txt)" = "apple Banana pear"
+          test "$(cat build/out-workflow/sorted_words.txt)" = "apple Banana pear"
+
+  image:
+    needs: cwl
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # GitHub Release (tags only)
+      packages: write      # push to ghcr.io
+      id-token: write      # OIDC for Sigstore signing and attestations
+      attestations: write  # GitHub artifact attestations
+    outputs:
+      image: ${{ steps.vars.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Variables
+        id: vars
+        run: |
+          epoch="$(git log -1 --format=%ct)"
+          {
+            echo "image=${REGISTRY}/${GITHUB_REPOSITORY,,}"
+            echo "epoch=${epoch}"
+            echo "created=$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)"
+            echo "push=${{ github.event_name != 'pull_request' }}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.vars.outputs.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=main
+            type=sha,format=long
+            type=ref,event=pr
+          # Dates come from the commit, not from the build time.
+          labels: |
+            org.opencontainers.image.created=${{ steps.vars.outputs.created }}
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: steps.vars.outputs.push == 'true'
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.vars.outputs.epoch }}
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          pull: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
+          outputs: type=image,push=${{ steps.vars.outputs.push }},rewrite-timestamp=true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          docker buildx build --load --platform linux/amd64 -t word-sorter:test .
+          docker run --rm -v "$PWD:/output" word-sorter:test word-sorter "pear apple Banana" /output/sorted.txt
+          test "$(cat sorted.txt)" = "apple Banana pear"
+
+      - name: GitHub artifact attestation (SLSA build provenance)
+        if: steps.vars.outputs.push == 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.vars.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - uses: sigstore/cosign-installer@v3
+        if: steps.vars.outputs.push == 'true'
+
+      - name: Sign the image (keyless)
+        if: steps.vars.outputs.push == 'true'
+        run: cosign sign --yes "${{ steps.vars.outputs.image }}@${{ steps.build.outputs.digest }}"
+
+      - name: Summary
+        if: steps.vars.outputs.push == 'true'
+        run: |
+          ref="${{ steps.vars.outputs.image }}@${{ steps.build.outputs.digest }}"
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### Image
+
+          \`${ref}\`
+
+          Tags: ${{ join(fromJSON(steps.meta.outputs.json).tags, ', ') }}
+
+          Verify:
+
+          \`\`\`bash
+          gh attestation verify oci://${ref} --owner ${{ github.repository_owner }}
+          cosign verify ${ref} \\
+            --certificate-identity-regexp '^https://github.com/${{ github.repository }}/' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          docker buildx imagetools inspect ${ref} --format '{{ json .SBOM }}'
+          \`\`\`
+          EOF
+
+      # Released CWL: dockerPull pinned to the exact image built from the tag.
+      - name: Release the CWL with the image pinned by digest
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ref="${{ steps.vars.outputs.image }}:${version}@${{ steps.build.outputs.digest }}"
+          mkdir -p dist
+          for f in tool.cwl workflow.cwl; do
+            if ! grep -Eq "s:softwareVersion: \"?${version}\"?$" "$f"; then
+              echo "::error file=$f::s:softwareVersion must be ${version} (tag ${GITHUB_REF_NAME})"
+              exit 1
+            fi
+            sed -E "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" "$f" > "dist/${f%.cwl}.${version}.cwl"
+          done
+          echo "$ref" > dist/image.txt
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "Container image: \`${ref}\`"
