@@ -1,8 +1,14 @@
-# example-workflow
+# Application Package example
 
-A small Python example that splits a string into words, sorts them
-alphabetically without regard to case, and writes the result to a file. It uses
-only the Python standard library.
+This repository is a learning template for building and publishing
+Application Packages. It demonstrates how to describe a command-line tool and
+workflow in CWL, package the tool in a container, and publish versioned,
+reproducible releases. Use it as a starting point: adapt the example code,
+CWL descriptions, and metadata for your own application.
+
+The example application is a small Python program that splits a string into
+words, sorts them alphabetically without regard to case, and writes the result
+to a file. It uses only the Python standard library.
 
 ## Run
 
@@ -48,6 +54,24 @@ cwltool tool.cwl#word_sorter --text "pear apple Banana"
 cwltool workflow.cwl#word_sorter_pipeline --text "pear apple Banana"
 ```
 
-Releases (tags `vX.Y.Z`) attach `tool.X.Y.Z.cwl` and `workflow.X.Y.Z.cwl`
-with the image pinned by digest: deploy those on an OGC API - Processes
-server.
+## Create a new release
+
+1. Choose a new semantic version, such as `0.2.0`.
+2. Update every `s:softwareVersion` value in `tool.cwl` and `workflow.cwl` to
+   that version. This example has three values: one for the workflow and one
+   for each tool definition. Do not manually update `dockerPull`; the release
+   workflow sets it to the published image for this version, pinned by digest.
+3. Commit and push the changes to your default branch.
+4. Create and push a matching version tag:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+The tag must be `v` followed by the version, and the CWL `s:softwareVersion`
+values must match it without the `v` prefix. The GitHub Actions workflow builds
+and publishes the container, updates `dockerPull` in the release CWL files to
+the image tagged with that version and pinned by digest, then attaches
+`tool.0.2.0.cwl` and `workflow.0.2.0.cwl` to the GitHub release. These released
+Application Packages can be deployed on an OGC API - Processes server.
