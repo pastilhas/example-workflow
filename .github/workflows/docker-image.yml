@@ -186,13 +186,26 @@ jobs:
             tool.cwl > "dist/tool.${version}.cwl"
           if ! grep -Eq "s:softwareVersion: \"?${version}\"?$" workflow.cwl; then
             echo "::error file=workflow.cwl::s:softwareVersion must be ${version} (tag ${GITHUB_REF_NAME})"
-              exit 1
-            fi
-            sed -E \
-              -e "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" \
-              -e "s#^([[:space:]]*s:codeRepository:).*#\1 https://github.com/${GITHUB_REPOSITORY}#" \
+            exit 1
+          fi
+          sed -E \
+            -e "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" \
+            -e "s#^([[:space:]]*s:codeRepository:).*#\1 https://github.com/${GITHUB_REPOSITORY}#" \
             workflow.cwl > "dist/workflow.${version}.cwl"
           echo "$ref" > dist/image.txt
           (cd dist && sha256sum -- * > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
-            --notes "Container image: \`${ref}\`"
+          release_id="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .id')"
+          if [[ -n "$release_id" ]]; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            notes="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
+            notes="$(printf '%s\n' "$notes" | sed -E '/^Container image: `.*`$/d')"
+            if [[ -n "$notes" ]]; then
+              notes+=$'\n\n'
+            fi
+            notes+="Container image: \`${ref}\`"
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
+              --notes "Container image: \`${ref}\`"
+          fi
