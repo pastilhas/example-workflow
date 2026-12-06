@@ -49,9 +49,8 @@ jobs:
       - name: Run tool.cwl and workflow.cwl with the local image
         run: |
           mkdir -p build
-          for f in tool.cwl workflow.cwl; do
-            sed -E "s#^([[:space:]]*dockerPull:).*#\1 localhost/word-sorter:ci#" "$f" > "build/$f"
-          done
+          sed -E "s#^([[:space:]]*dockerPull:).*#\1 localhost/word-sorter:ci#" tool.cwl > build/tool.cwl
+          sed -E "s#^([[:space:]]*dockerPull:).*#\1 localhost/word-sorter:ci#" workflow.cwl > build/workflow.cwl
           cwltool --outdir build/out-tool "build/tool.cwl#word_sorter" --text "pear apple Banana"
           cwltool --outdir build/out-workflow "build/workflow.cwl#word_sorter_pipeline" --text "pear apple Banana"
           test "$(cat build/out-tool/sorted_words.txt)" = "apple Banana pear"
@@ -177,16 +176,22 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           ref="${{ steps.vars.outputs.image }}:${version}@${{ steps.build.outputs.digest }}"
           mkdir -p dist
-          for f in tool.cwl workflow.cwl; do
-            if ! grep -Eq "s:softwareVersion: \"?${version}\"?$" "$f"; then
-              echo "::error file=$f::s:softwareVersion must be ${version} (tag ${GITHUB_REF_NAME})"
+          if ! grep -Eq "s:softwareVersion: \"?${version}\"?$" tool.cwl; then
+            echo "::error file=tool.cwl::s:softwareVersion must be ${version} (tag ${GITHUB_REF_NAME})"
+            exit 1
+          fi
+          sed -E \
+            -e "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" \
+            -e "s#^([[:space:]]*s:codeRepository:).*#\1 https://github.com/${GITHUB_REPOSITORY}#" \
+            tool.cwl > "dist/tool.${version}.cwl"
+          if ! grep -Eq "s:softwareVersion: \"?${version}\"?$" workflow.cwl; then
+            echo "::error file=workflow.cwl::s:softwareVersion must be ${version} (tag ${GITHUB_REF_NAME})"
               exit 1
             fi
             sed -E \
               -e "s#^([[:space:]]*dockerPull:).*#\1 ${ref}#" \
               -e "s#^([[:space:]]*s:codeRepository:).*#\1 https://github.com/${GITHUB_REPOSITORY}#" \
-              "$f" > "dist/${f%.cwl}.${version}.cwl"
-          done
+            workflow.cwl > "dist/workflow.${version}.cwl"
           echo "$ref" > dist/image.txt
           (cd dist && sha256sum -- * > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
