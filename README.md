@@ -49,10 +49,7 @@ gh attestation verify "oci://ghcr.io/${OWNER}/${REPO}:${TAG}" --owner "$OWNER"
 
 ## Running CWL locally
 
-[CWL](https://www.commonwl.org/implementations/) has several implementations.
-These examples use `cwltool`.
-
-For help with problems, see the [cwltool documentation](https://cwltool.readthedocs.io/en/latest/).
+See the [CWL implementations](https://www.commonwl.org/implementations/). These examples use `cwltool`. For help with cwltool, see the [cwltool documentation](https://cwltool.readthedocs.io/en/latest/).
 
 ### Install with pip
 
