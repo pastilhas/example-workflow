@@ -54,6 +54,19 @@ cwltool tool.cwl#word_sorter --text "pear apple Banana"
 cwltool workflow.cwl#word_sorter_pipeline --text "pear apple Banana"
 ```
 
+## Execute CWL on a server
+
+The Application Package in this repository can also be executed by server-side
+CWL implementations rather than from a local command line. Deploy the
+released workflow document on a server that supports CWL or through an
+OGC API - Processes implementation.
+
+See the [CWL implementations](https://www.commonwl.org/implementations/) list
+for available CWL runners and platforms. For an Application Package deployment
+platform, see
+[ZOO-Project-DRU](https://zoo-project.github.io/docs/kernel/dru.html), which
+can deploy and execute Application Packages on a server.
+
 ## Create a new release
 
 1. Choose a new semantic version, such as `0.2.0`.
