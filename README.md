@@ -47,12 +47,26 @@ TAG=0.1.0
 gh attestation verify "oci://ghcr.io/${OWNER}/${REPO}:${TAG}" --owner "$OWNER"
 ```
 
-## Run with CWL
+## Running CWL locally
 
-```sh
-cwltool tool.cwl#word_sorter --text "pear apple Banana"
+See the [CWL implementations](https://www.commonwl.org/implementations/). These examples use `cwltool`. For help with cwltool, see the [cwltool documentation](https://cwltool.readthedocs.io/en/latest/).
+
+### Install with pip
+
+```bash
+python -m pip install cwltool
+
 cwltool workflow.cwl#word_sorter_pipeline --text "pear apple Banana"
 ```
+
+### Run with pipx
+
+```bash
+pipx run cwltool workflow.cwl#word_sorter_pipeline --text "pear apple Banana"
+```
+
+Install `pipx` first using the instructions for your operating system.
+`pipx run` downloads and runs `cwltool` without installing it permanently.
 
 ## Create a new release
 
